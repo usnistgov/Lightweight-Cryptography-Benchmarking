@@ -1022,6 +1022,77 @@ int crypto_aead_decrypt(
 
   xlen = clen-16;
 
+  /* Decrypt first, using the received tag as the IV. */
+
+  /* The first SKINNY call must build the round keys for this nonce and key. */
+  l_skinny_ctrl.func_skinny_128_384_enc = skinny_128_384_enc123_12;
+
+  reset_lfsr_gf56(CNT);
+
+  p1 = T;
+  p2 = (unsigned char*)&c[clen - 16];
+
+  p1[0]  = p2[0];
+  p1[1]  = p2[1];
+  p1[2]  = p2[2];
+  p1[3]  = p2[3];
+  p1[4]  = p2[4];
+  p1[5]  = p2[5];
+  p1[6]  = p2[6];
+  p1[7]  = p2[7];
+  p1[8]  = p2[8];
+  p1[9]  = p2[9];
+  p1[10] = p2[10];
+  p1[11] = p2[11];
+  p1[12] = p2[12];
+  p1[13] = p2[13];
+  p1[14] = p2[14];
+  p1[15] = p2[15];
+
+#ifdef ___ENABLE_WORD_CAST
+
+  *(uint32_t*)(&s[0])  = *(uint32_t*)(&T[0]);
+  *(uint32_t*)(&s[4])  = *(uint32_t*)(&T[4]);
+  *(uint32_t*)(&s[8])  = *(uint32_t*)(&T[8]);
+  *(uint32_t*)(&s[12]) = *(uint32_t*)(&T[12]);
+
+#else
+
+  s[0]  = T[0];
+  s[1]  = T[1];
+  s[2]  = T[2];
+  s[3]  = T[3];
+  s[4]  = T[4];
+  s[5]  = T[5];
+  s[6]  = T[6];
+  s[7]  = T[7];
+  s[8]  = T[8];
+  s[9]  = T[9];
+  s[10] = T[10];
+  s[11] = T[11];
+  s[12] = T[12];
+  s[13] = T[13];
+  s[14] = T[14];
+  s[15] = T[15];
+
+#endif
+
+  clen = clen - 16;
+  *mlen = clen;
+
+  if (clen > 0) {
+    nonce_encryption(N,CNT,s,k,36,&l_skinny_ctrl);
+
+    l_skinny_ctrl.func_skinny_128_384_enc = skinny_128_384_enc1_1;
+
+    while (clen > 16) {
+      clen = msg_decryption(&m,&c,N,CNT,s,k,36,clen,&l_skinny_ctrl);
+    }
+    irho_ud16(m, c, s, clen);
+    c = c + clen;
+    m = m + clen;
+  }
+
 #ifdef ___ENABLE_WORD_CAST
 
   *(uint32_t*)(&s[0])  = 0;
@@ -1049,6 +1120,10 @@ int crypto_aead_decrypt(
   s[15]  = 0;
 
 #endif
+  /* Then authenticate the decrypted message and compare the computed tag
+     with the received one (c now points at it). */
+  l_skinny_ctrl.func_skinny_128_384_enc = skinny_128_384_enc123_12;
+
 
   reset_lfsr_gf56(CNT);
 
@@ -1163,76 +1238,8 @@ int crypto_aead_decrypt(
   }
   nonce_encryption(N,CNT,s,k,w,&l_skinny_ctrl);
 
-  // Tag generation
+  // Tag generation over the decrypted message
   g8A(s, T);
-
-  l_skinny_ctrl.func_skinny_128_384_enc = skinny_128_384_enc1_1;
-
-  reset_lfsr_gf56(CNT);
-
-  p1 = T;
-  p2 = (unsigned char*)&c[clen - 16];
-
-  p1[0]  = p2[0];
-  p1[1]  = p2[1];
-  p1[2]  = p2[2];
-  p1[3]  = p2[3];
-  p1[4]  = p2[4];
-  p1[5]  = p2[5];
-  p1[6]  = p2[6];
-  p1[7]  = p2[7];
-  p1[8]  = p2[8];
-  p1[9]  = p2[9];
-  p1[10] = p2[10];
-  p1[11] = p2[11];
-  p1[12] = p2[12];
-  p1[13] = p2[13];
-  p1[14] = p2[14];
-  p1[15] = p2[15];
-
-#ifdef ___ENABLE_WORD_CAST
-
-  *(uint32_t*)(&s[0])  = *(uint32_t*)(&T[0]);
-  *(uint32_t*)(&s[4])  = *(uint32_t*)(&T[4]);
-  *(uint32_t*)(&s[8])  = *(uint32_t*)(&T[8]);
-  *(uint32_t*)(&s[12]) = *(uint32_t*)(&T[12]);
-
-#else
-
-  s[0]  = T[0];
-  s[1]  = T[1];
-  s[2]  = T[2];
-  s[3]  = T[3];
-  s[4]  = T[4];
-  s[5]  = T[5];
-  s[6]  = T[6];
-  s[7]  = T[7];
-  s[8]  = T[8];
-  s[9]  = T[9];
-  s[10] = T[10];
-  s[11] = T[11];
-  s[12] = T[12];
-  s[13] = T[13];
-  s[14] = T[14];
-  s[15] = T[15];
-
-#endif
-
-  clen = clen - 16;
-  *mlen = clen;
-
-  if (clen > 0) {
-    nonce_encryption(N,CNT,s,k,36,&l_skinny_ctrl);
-
-    l_skinny_ctrl.func_skinny_128_384_enc = skinny_128_384_enc1_1;
-
-    while (clen > 16) {
-      clen = msg_decryption(&m,&c,N,CNT,s,k,36,clen,&l_skinny_ctrl);
-    }
-    irho_ud16(m, c, s, clen);
-    c = c + clen;
-    m = m + clen;
-  }
 
   for (int i = 0; i < 16; i++) {
     if (T[i] != (*(c+i))) {
